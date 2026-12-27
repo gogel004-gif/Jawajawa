@@ -14,7 +14,6 @@ local camera = Workspace.CurrentCamera
 local BG_URL = "https://raw.githubusercontent.com/gogel004-gif/Machi-ui/main/136.jpg"
 -- ===========================================
 
--- STATE
 local panelOpen = true
 local flying = false
 local speedBoost = false
@@ -38,7 +37,8 @@ local joyActive, joyInput
 local espObjects = {}
 local lastScan = 0
 
--- Simpan setting lighting asli
+local hasDrawing = (typeof(Drawing) == "table" and Drawing.new ~= nil)
+
 local origLighting = {
     Brightness = Lighting.Brightness,
     Ambient = Lighting.Ambient,
@@ -253,7 +253,7 @@ espBtn.MouseButton1Click:Connect(function()
     if not espEnabled then
         for _, data in pairs(espObjects) do
             if data.gui then data.gui:Destroy() end
-            if data.line then data.line:Destroy() end
+            if data.line then data.line:Remove() end
         end
         espObjects = {}
     end
@@ -443,7 +443,7 @@ local function createESP(adornee, labelText, color, isMonster, hasLine)
     healthFill.Parent = healthBg
 
     local line
-    if hasLine then
+    if hasLine and hasDrawing then
         local drawing = Drawing.new("Line")
         drawing.Visible = false
         drawing.Thickness = 1.5
@@ -489,7 +489,6 @@ local function scanTargets()
     if not myRoot then return end
     local myPos = myRoot.Position
 
-    -- Player ESP (dengan line)
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= player and plr.Character then
             local root = getRoot(plr.Character)
@@ -502,7 +501,6 @@ local function scanTargets()
         end
     end
 
-    -- Monster (dengan line) & Loot (nama saja)
     for _, desc in ipairs(Workspace:GetDescendants()) do
         if desc:IsA("Model") then
             local isMonster = isMonsterModel(desc)
@@ -530,7 +528,6 @@ end
 
 -- ====== LOOP UTAMA ======
 RunService.RenderStepped:Connect(function()
-    -- Speed anti-reset
     if speedBoost then
         local hum = getHum(player.Character)
         if hum and hum.WalkSpeed ~= boostSpeed then
@@ -538,7 +535,6 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- Fly
     if flying then
         local char = player.Character
         local root = getRoot(char)
@@ -562,7 +558,6 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- ESP
     if espEnabled then
         local myRoot = getRoot(player.Character)
         local myPos = myRoot and myRoot.Position
@@ -575,4 +570,5 @@ RunService.RenderStepped:Connect(function()
             else
                 local inRange = true
                 if myPos then
-         
+                    local d = (adornee.Position - myPos).Magnitude
+                    inR
