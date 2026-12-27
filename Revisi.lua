@@ -1,4 +1,5 @@
--- Hideout: Fly + SpeedBoost + Realtime ESP + Brightness + Unified UI (Part 1)
+-- Hideout: Fly + SpeedBoost + ESP Realtime + Beam Line + Brightness + UI
+-- Part 1
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -35,8 +36,6 @@ local joyActive, joyInput
 local espObjects = {}
 local lastScan = 0
 
-local hasDrawing = (typeof(Drawing) == "table" and Drawing.new ~= nil)
-
 local origLighting = {
     Brightness = Lighting.Brightness,
     Ambient = Lighting.Ambient,
@@ -56,10 +55,17 @@ local function stopFly()
     upDown = 0
     if bodyVelocity then bodyVelocity:Destroy() bodyVelocity = nil end
     if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
-    local hum = getHum(player.Character)
+    local char = player.Character
+    local hum = getHum(char)
     if hum then
         hum.PlatformStand = false
         hum.AutoRotate = true
+    end
+    local root = getRoot(char)
+    if root then
+        pcall(function()
+            root.AssemblyLinearVelocity = Vector3.zero
+        end)
     end
     if flyBtn then flyBtn.Text = "FLY" end
 end
@@ -73,11 +79,12 @@ local function startFly()
     flying = true
     hum.PlatformStand = true
     hum.AutoRotate = false
+    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
 
     bodyGyro = Instance.new("BodyGyro")
     bodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-    bodyGyro.P = 10000
-    bodyGyro.D = 500
+    bodyGyro.P = 100000
+    bodyGyro.D = 1000
     bodyGyro.Parent = root
 
     bodyVelocity = Instance.new("BodyVelocity")
@@ -249,11 +256,19 @@ espBtn.MouseButton1Click:Connect(function()
     espEnabled = not espEnabled
     espBtn.Text = espEnabled and "ESP: ON" or "ESP: OFF"
     if not espEnabled then
-        for _, data in pairs(espObjects) do
+        for k, data in pairs(espObjects) do
             if data.gui then data.gui:Destroy() end
-            if data.line then data.line:Remove() end
+            if data.line then
+                if data.line.isBeam then
+                    if data.line.beam then data.line.beam:Destroy() end
+                    if data.line.a then data.line.a:Destroy() end
+                    if data.line.b then data.line.b:Destroy() end
+                else
+                    data.line:Remove()
+                end
+            end
+            espObjects[k] = nil
         end
-        espObjects = {}
     end
 end)
 
@@ -400,13 +415,14 @@ UserInputService.InputChanged:Connect(function(input)
     if joyActive and joyInput and input == joyInput then updateJoy(input.Position) end
 end)
 
--- ====== ESP REALTIME + LINE ======
+-- ====== ESP REALTIME + BEAM LINE ======
 local espFolder = Instance.new("Folder")
 espFolder.Name = "ESP_Hideout"
 espFolder.Parent = gui
 
 local function createESP(adornee, labelText, color, isMonster, hasLine)
     if espObjects[adornee] then return espObjects[adornee] end
+
     local billboard = Instance.new("BillboardGui")
     billboard.Name = "ESP_BB"
     billboard.Adornee = adornee
@@ -431,7 +447,7 @@ local function createESP(adornee, labelText, color, isMonster, hasLine)
     healthBg.Position = UDim2.new(0, 0, 0, 20)
     healthBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
     healthBg.BorderSizePixel = 0
-    healthBg.Visible = hasLine or isMonster
+    healthBg.Visible = isMonster
     healthBg.Parent = billboard
 
     local healthFill = Instance.new("Frame")
@@ -441,12 +457,28 @@ local function createESP(adornee, labelText, color, isMonster, hasLine)
     healthFill.Parent = healthBg
 
     local line
-    if hasLine and hasDrawing then
-        local drawing = Drawing.new("Line")
-        drawing.Visible = false
-        drawing.Thickness = 1.5
-        drawing.Color = color
-        line = drawing
+    if hasLine then
+        local a = Instance.new("Attachment")
+        a.Name = "ESPA"
+        a.Parent = adornee
+
+        local b = Instance.new("Attachment")
+        b.Name = "ESPB"
+        b.Parent = adornee
+
+        local beam = Instance.new("Beam")
+        beam.Name = "ESP_Beam"
+        beam.Attachment0 = a
+        beam.Attachment1 = b
+        beam.Color = ColorSequence.new(color)
+        beam.LightEmission = 1
+        beam.Width0 = 0.15
+        beam.Width1 = 0.15
+        beam.FaceCamera = true
+        beam.Enabled = false
+        beam.Parent = adornee
+
+        line = { beam = beam, a = a, b = b, isBeam = true }
     end
 
     local data = {
@@ -460,6 +492,20 @@ local function createESP(adornee, labelText, color, isMonster, hasLine)
     }
     espObjects[adornee] = data
     return data
+end
+
+local function destroyESPEntry(key, data)
+    if data.gui then data.gui:Destroy() end
+    if data.line then
+        if data.line.isBeam then
+            if data.line.beam then data.line.beam:Destroy() end
+            if data.line.a then data.line.a:Destroy() end
+            if data.line.b then data.line.b:Destroy() end
+        else
+            data.line:Remove()
+        end
+    end
+    espObjects[key] = nil
 end
 
 local function isMonsterModel(model)
@@ -526,6 +572,7 @@ end
 
 -- ====== LOOP UTAMA ======
 RunService.RenderStepped:Connect(function()
+    -- Speed anti-rollback
     if speedBoost then
         local hum = getHum(player.Character)
         if hum and hum.WalkSpeed ~= boostSpeed then
@@ -533,6 +580,7 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
+    -- Fly anti-rollback
     if flying then
         local char = player.Character
         local root = getRoot(char)
@@ -540,6 +588,12 @@ RunService.RenderStepped:Connect(function()
         if not root or not hum or hum.Health <= 0 then
             stopFly()
         elseif bodyVelocity and bodyGyro then
+            if hum.HumanoidStateType ~= Enum.HumanoidStateType.Physics then
+                pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
+            end
+            if not hum.PlatformStand then hum.PlatformStand = true end
+            if hum.AutoRotate then hum.AutoRotate = false end
+
             local worldDir = Vector3.zero
             if moveDir.Magnitude > 0.05 then
                 local look = camera.CFrame.LookVector
@@ -551,20 +605,27 @@ RunService.RenderStepped:Connect(function()
                 worldDir = forward * (-moveDir.Z) + rightFlat * moveDir.X
             end
             worldDir += Vector3.new(0, upDown, 0)
+
             bodyVelocity.Velocity = worldDir.Magnitude > 0 and worldDir.Unit * flySpeed or Vector3.zero
+            pcall(function()
+                if worldDir.Magnitude > 0 then
+                    root.AssemblyLinearVelocity = worldDir.Unit * flySpeed
+                else
+                    root.AssemblyLinearVelocity = Vector3.zero
+                end
+            end)
             bodyGyro.CFrame = camera.CFrame
         end
     end
 
+    -- ESP realtime
     if espEnabled then
         local myRoot = getRoot(player.Character)
         local myPos = myRoot and myRoot.Position
 
         for adornee, data in pairs(espObjects) do
             if not adornee or not adornee.Parent then
-                if data.gui then data.gui:Destroy() end
-                if data.line then data.line:Remove() end
-                espObjects[adornee] = nil
+                destroyESPEntry(adornee, data)
             else
                 local inRange = true
                 if myPos then
@@ -573,19 +634,16 @@ RunService.RenderStepped:Connect(function()
                     data.gui.Enabled = inRange
                 end
 
-                if data.hasLine and data.line then
+                if data.hasLine and data.line and data.line.isBeam then
+                    local beam = data.line.beam
+                    local a = data.line.a
+                    local b = data.line.b
                     if inRange and myRoot then
-                        local targetPos, onScreen = camera:WorldToViewportPoint(adornee.Position)
-                        local myPos2D, myOnScreen = camera:WorldToViewportPoint(myRoot.Position)
-                        if onScreen and myOnScreen then
-                            data.line.From = Vector2.new(myPos2D.X, myPos2D.Y)
-                            data.line.To = Vector2.new(targetPos.X, targetPos.Y)
-                            data.line.Visible = true
-                        else
-                            data.line.Visible = false
-                        end
+                        a.WorldPosition = myRoot.Position
+                        b.WorldPosition = adornee.Position
+                        beam.Enabled = true
                     else
-                        data.line.Visible = false
+                        beam.Enabled = false
                     end
                 end
 
@@ -615,7 +673,7 @@ RunService.RenderStepped:Connect(function()
             end
         end
 
-        if tick() - lastScan > 0.5 then
+        if tick() - lastScan > 0.15 then
             lastScan = tick()
             scanTargets()
         end
