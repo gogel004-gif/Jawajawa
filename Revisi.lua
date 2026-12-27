@@ -1,17 +1,18 @@
--- Hideout: Unified Panel (Fly + Up/Down + SpeedBoost + Realtime ESP)
--- Panel bisa dibuka/tutup & digeser | Background pakai foto kamu
+-- Hideout: Fly + SpeedBoost + Realtime ESP (Line + HP + Loot Name) + Brightness + Unified UI
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
 
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
 
--- ====== GANTI DENGAN RAW URL FOTO YANG KAMU KIRIM ======
-local BG_URL = "https://raw.githubusercontent.com/gogel004-gif/Kkjhe/main/ui_bg.jpg"
--- ======================================================
+-- ====== GANTI DENGAN RAW URL FOTO UI ======
+local BG_URL = "https://raw.githubusercontent.com/gogel004-gif/Machi-ui/main/136.jpg"
+-- ===========================================
 
 -- STATE
 local panelOpen = true
@@ -22,9 +23,8 @@ local espEnabled = true
 local flySpeed = 55
 local boostSpeed = 120
 local normalSpeed = 16
-
-local espMinDistance = 100
-local espMaxDistance = 500
+local espRange = 500
+local brightnessValue = 0
 
 local upDown = 0
 local moveDir = Vector3.zero
@@ -37,6 +37,16 @@ local joyActive, joyInput
 
 local espObjects = {}
 local lastScan = 0
+
+-- Simpan setting lighting asli
+local origLighting = {
+    Brightness = Lighting.Brightness,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    FogEnd = Lighting.FogEnd,
+    ClockTime = Lighting.ClockTime,
+    GlobalShadows = Lighting.GlobalShadows
+}
 
 local function getRoot(char) return char and char:FindFirstChild("HumanoidRootPart") end
 local function getHum(char) return char and char:FindFirstChildOfClass("Humanoid") end
@@ -93,7 +103,27 @@ local function toggleSpeed()
     if speedBtn then speedBtn.Text = speedBoost and "SPEED: ON" or "SPEED: OFF" end
 end
 
--- ====== GUI ======
+-- ====== BRIGHTNESS ======
+local function applyBrightness(v)
+    brightnessValue = v
+    if v <= 0 then
+        Lighting.Brightness = origLighting.Brightness
+        Lighting.Ambient = origLighting.Ambient
+        Lighting.OutdoorAmbient = origLighting.OutdoorAmbient
+        Lighting.FogEnd = origLighting.FogEnd
+        Lighting.ClockTime = origLighting.ClockTime
+        Lighting.GlobalShadows = origLighting.GlobalShadows
+    else
+        Lighting.Brightness = 2 + v * 0.05
+        Lighting.Ambient = Color3.fromRGB(120 + v, 120 + v, 120 + v)
+        Lighting.OutdoorAmbient = Color3.fromRGB(120 + v, 120 + v, 120 + v)
+        Lighting.FogEnd = 100000
+        Lighting.ClockTime = 14
+        Lighting.GlobalShadows = false
+    end
+end
+
+-- ====== UI ======
 gui = Instance.new("ScreenGui")
 gui.Name = "HideoutUnifiedGUI"
 gui.ResetOnSpawn = false
@@ -116,8 +146,8 @@ tc.CornerRadius = UDim.new(1, 0)
 tc.Parent = toggleBtn
 
 mainPanel = Instance.new("Frame")
-mainPanel.Size = UDim2.new(0, 240, 0, 420)
-mainPanel.Position = UDim2.new(1, -260, 0.5, -210)
+mainPanel.Size = UDim2.new(0, 240, 0, 410)
+mainPanel.Position = UDim2.new(1, -260, 0.5, -205)
 mainPanel.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 mainPanel.BorderSizePixel = 0
 mainPanel.ClipsDescendants = true
@@ -223,6 +253,7 @@ espBtn.MouseButton1Click:Connect(function()
     if not espEnabled then
         for _, data in pairs(espObjects) do
             if data.gui then data.gui:Destroy() end
+            if data.line then data.line:Destroy() end
         end
         espObjects = {}
     end
@@ -286,14 +317,8 @@ makeSlider(content, 214, "Boost Speed", boostSpeed, 20, 300, function(v)
     boostSpeed = v
     if speedBoost then applySpeed() end
 end)
-makeSlider(content, 258, "ESP Min", espMinDistance, 0, 300, function(v)
-    if v > espMaxDistance then v = espMaxDistance end
-    espMinDistance = v
-end)
-makeSlider(content, 302, "ESP Max", espMaxDistance, 100, 1000, function(v)
-    if v < espMinDistance then v = espMinDistance end
-    espMaxDistance = v
-end)
+makeSlider(content, 258, "ESP Range", espRange, 0, 500, function(v) espRange = v end)
+makeSlider(content, 302, "Brightness", brightnessValue, 0, 100, function(v) applyBrightness(v) end)
 
 local function setPanelOpen(open)
     panelOpen = open
@@ -377,11 +402,12 @@ UserInputService.InputChanged:Connect(function(input)
     if joyActive and joyInput and input == joyInput then updateJoy(input.Position) end
 end)
 
+-- ====== ESP REALTIME + LINE ======
 local espFolder = Instance.new("Folder")
 espFolder.Name = "ESP_Hideout"
 espFolder.Parent = gui
 
-local function createESP(adornee, labelText, color, isMonster)
+local function createESP(adornee, labelText, color, isMonster, hasLine)
     if espObjects[adornee] then return espObjects[adornee] end
     local billboard = Instance.new("BillboardGui")
     billboard.Name = "ESP_BB"
@@ -407,6 +433,7 @@ local function createESP(adornee, labelText, color, isMonster)
     healthBg.Position = UDim2.new(0, 0, 0, 20)
     healthBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
     healthBg.BorderSizePixel = 0
+    healthBg.Visible = hasLine or isMonster
     healthBg.Parent = billboard
 
     local healthFill = Instance.new("Frame")
@@ -415,17 +442,45 @@ local function createESP(adornee, labelText, color, isMonster)
     healthFill.BorderSizePixel = 0
     healthFill.Parent = healthBg
 
-    local data = { gui = billboard, label = nameLabel, fill = healthFill, isMonster = isMonster, adornee = adornee }
+    local line
+    if hasLine then
+        local drawing = Drawing.new("Line")
+        drawing.Visible = false
+        drawing.Thickness = 1.5
+        drawing.Color = color
+        line = drawing
+    end
+
+    local data = {
+        gui = billboard,
+        label = nameLabel,
+        fill = healthFill,
+        isMonster = isMonster,
+        hasLine = hasLine,
+        adornee = adornee,
+        line = line
+    }
     espObjects[adornee] = data
     return data
 end
 
 local function isMonsterModel(model)
     local hum = model:FindFirstChildOfClass("Humanoid")
-    if not hum then return false end
-    if hum.MaxHealth >= 150 then return true end
+    if hum then
+        if hum.MaxHealth >= 100 then return true end
+        if CollectionService:HasTag(model, "Monster") then return true end
+    end
+    if model:GetAttribute("IsMonster") or model:GetAttribute("Monster") or model:GetAttribute("Enemy") then
+        return true
+    end
     local n = model.Name:lower()
-    return n:find("monster") or n:find("zombie") or n:find("enemy") or n:find("mutant")
+    return n:find("monster") or n:find("zombie") or n:find("enemy") or n:find("mutant") or n:find("npc") or n:find("killer")
+end
+
+local function isLootModel(model)
+    if not model:IsA("Model") then return false end
+    local n = model.Name:lower()
+    return n:find("loot") or n:find("item") or n:find("crate") or n:find("box") or n:find("cash") or n:find("chest") or n:find("bag") or n:find("pickup") or n:find("drop")
 end
 
 local function scanTargets()
@@ -434,40 +489,38 @@ local function scanTargets()
     if not myRoot then return end
     local myPos = myRoot.Position
 
+    -- Player ESP (dengan line)
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= player and plr.Character then
             local root = getRoot(plr.Character)
             if root and not espObjects[root] then
                 local d = (root.Position - myPos).Magnitude
-                if d >= espMinDistance and d <= espMaxDistance then
-                    createESP(root, "PLAYER: " .. plr.Name, Color3.fromRGB(80, 200, 255), false)
+                if d <= espRange then
+                    createESP(root, "PLAYER: " .. plr.Name, Color3.fromRGB(80, 200, 255), false, true)
                 end
             end
         end
     end
 
+    -- Monster (dengan line) & Loot (nama saja)
     for _, desc in ipairs(Workspace:GetDescendants()) do
-        if desc:IsA("Model") or desc:IsA("Part") then
-            local isLoot = desc:IsA("Model") and (
-                desc.Name:lower():find("loot") or desc.Name:lower():find("item") or
-                desc.Name:lower():find("crate") or desc.Name:lower():find("box") or
-                desc.Name:lower():find("cash")
-            )
-            local isMonster = desc:IsA("Model") and isMonsterModel(desc)
+        if desc:IsA("Model") then
+            local isMonster = isMonsterModel(desc)
+            local isLoot = isLootModel(desc)
             if isMonster then
                 local root = desc:FindFirstChild("HumanoidRootPart") or desc:FindFirstChild("Head") or desc.PrimaryPart
                 if root and not espObjects[root] then
                     local d = (root.Position - myPos).Magnitude
-                    if d >= espMinDistance and d <= espMaxDistance then
-                        createESP(root, "MONSTER", Color3.fromRGB(255, 80, 80), true)
+                    if d <= espRange then
+                        createESP(root, "MONSTER: " .. desc.Name, Color3.fromRGB(255, 80, 80), true, true)
                     end
                 end
             elseif isLoot then
-                local part = desc:IsA("Part") and desc or desc.PrimaryPart
+                local part = desc.PrimaryPart or desc:FindFirstChildWhichIsA("BasePart")
                 if part and not espObjects[part] then
                     local d = (part.Position - myPos).Magnitude
-                    if d >= espMinDistance and d <= espMaxDistance then
-                        createESP(part, "LOOT: " .. desc.Name, Color3.fromRGB(255, 230, 80), false)
+                    if d <= espRange then
+                        createESP(part, desc.Name, Color3.fromRGB(255, 230, 80), false, false)
                     end
                 end
             end
@@ -475,7 +528,17 @@ local function scanTargets()
     end
 end
 
+-- ====== LOOP UTAMA ======
 RunService.RenderStepped:Connect(function()
+    -- Speed anti-reset
+    if speedBoost then
+        local hum = getHum(player.Character)
+        if hum and hum.WalkSpeed ~= boostSpeed then
+            hum.WalkSpeed = boostSpeed
+        end
+    end
+
+    -- Fly
     if flying then
         local char = player.Character
         local root = getRoot(char)
@@ -491,7 +554,7 @@ RunService.RenderStepped:Connect(function()
                 local rightFlat = Vector3.new(right.X, 0, right.Z)
                 if forward.Magnitude > 0 then forward = forward.Unit end
                 if rightFlat.Magnitude > 0 then rightFlat = rightFlat.Unit end
-                worldDir = forward * moveDir.Z + rightFlat * moveDir.X
+                worldDir = forward * (-moveDir.Z) + rightFlat * moveDir.X
             end
             worldDir += Vector3.new(0, upDown, 0)
             bodyVelocity.Velocity = worldDir.Magnitude > 0 and worldDir.Unit * flySpeed or Vector3.zero
@@ -499,6 +562,7 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
+    -- ESP
     if espEnabled then
         local myRoot = getRoot(player.Character)
         local myPos = myRoot and myRoot.Position
@@ -506,52 +570,9 @@ RunService.RenderStepped:Connect(function()
         for adornee, data in pairs(espObjects) do
             if not adornee or not adornee.Parent then
                 if data.gui then data.gui:Destroy() end
+                if data.line then data.line:Remove() end
                 espObjects[adornee] = nil
             else
+                local inRange = true
                 if myPos then
-                    local d = (adornee.Position - myPos).Magnitude
-                    data.gui.Enabled = (d >= espMinDistance and d <= espMaxDistance)
-                end
-                if data.isMonster then
-                    local model = adornee:FindFirstAncestorOfClass("Model")
-                    local hum = model and model:FindFirstChildOfClass("Humanoid")
-                    if hum then
-                        local ratio = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
-                        data.fill.Size = UDim2.new(ratio, 0, 1, 0)
-                        data.fill.BackgroundColor3 = ratio > 0.5 and Color3.fromRGB(80, 255, 80)
-                            or ratio > 0.25 and Color3.fromRGB(255, 200, 80)
-                            or Color3.fromRGB(255, 50, 50)
-                        data.label.Text = string.format("MONSTER %d/%d", math.floor(hum.Health), math.floor(hum.MaxHealth))
-                    end
-                else
-                    local plr = Players:GetPlayerFromCharacter(adornee.Parent)
-                    if plr then
-                        local h = getHum(adornee.Parent)
-                        if h then
-                            local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)
-                            data.fill.Size = UDim2.new(ratio, 0, 1, 0)
-                        end
-                    else
-                        data.fill.Size = UDim2.new(1, 0, 1, 0)
-                    end
-                end
-            end
-        end
-
-        if tick() - lastScan > 0.5 then
-            lastScan = tick()
-            scanTargets()
-        end
-    end
-end)
-
-player.CharacterAdded:Connect(function()
-    stopFly()
-    task.wait(0.5)
-    applySpeed()
-end)
-
-task.spawn(function()
-    task.wait(2)
-    scanTargets()
-end)
+         
