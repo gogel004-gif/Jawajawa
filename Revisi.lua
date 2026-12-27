@@ -399,6 +399,7 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if joyActive and joyInput and input == joyInput then updateJoy(input.Position) end
 end)
+
 -- ====== ESP REALTIME + LINE ======
 local espFolder = Instance.new("Folder")
 espFolder.Name = "ESP_Hideout"
