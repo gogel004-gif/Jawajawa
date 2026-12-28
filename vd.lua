@@ -290,9 +290,8 @@ print("[VD ESP] Bagian 1 loaded (core).")
 -- ============================================================
 
 local VD = _G.VDESP
-if VD then
-    local CONFIG = VD.CONFIG
-    -- ... semua kode Bagian 2 ...
+if not VD then
+    warn("[VD ESP] Bagian 1 belum dijalankan! Jalankan core dulu.")
 end
 
 local CONFIG = VD.CONFIG
