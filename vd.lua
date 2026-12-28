@@ -1,5 +1,6 @@
 -- ============================================================
--- BAGIAN 1: VD ESP CORE
+-- VD ESP FINAL (Tanpa Key System)
+-- Fitur: ESP + Toggle Buka/Tutup (Mobile & PC)
 -- ============================================================
 
 local Players     = game:GetService("Players")
@@ -9,9 +10,11 @@ local UIS         = game:GetService("UserInputService")
 local CoreGui     = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 
--- Konfigurasi ESP
+-- ============================================================
+-- KONFIGURASI ESP
+-- ============================================================
 local CONFIG = {
-    Enabled        = false,
+    Enabled        = true,  -- auto ON
     ShowBox        = true,
     ShowName       = true,
     ShowDistance   = true,
@@ -23,16 +26,18 @@ local CONFIG = {
     BoxThickness   = 1,
     TextSize       = 13,
     HealthBarWidth = 3,
-    SurvivorColor  = Color3.fromRGB(0, 140, 255),
-    KillerColor    = Color3.fromRGB(255, 40, 40),
-    UnknownColor   = Color3.fromRGB(200, 200, 200),
+    SurvivorColor  = Color3.fromRGB(0, 140, 255),   -- biru
+    KillerColor    = Color3.fromRGB(255, 40, 40),   -- merah
+    UnknownColor   = Color3.fromRGB(200, 200, 200), -- abu
     HealthColor    = Color3.fromRGB(0, 255, 100),
     HealthBgColor  = Color3.fromRGB(40, 40, 40),
 }
 
 local hasDrawing = (Drawing ~= nil)
 
--- Role detection
+-- ============================================================
+-- ROLE DETECTION
+-- ============================================================
 local function getRole(player)
     if player.Team then
         local tn = player.Team.Name:lower()
@@ -60,7 +65,15 @@ local function getRoleColor(role)
     return CONFIG.UnknownColor
 end
 
--- ESP cache
+local function getRoleColor(role)
+    if role == "Survivor" then return CONFIG.SurvivorColor end
+    if role == "Killer" then return CONFIG.KillerColor end
+    return CONFIG.UnknownColor
+end
+
+-- ============================================================
+-- ESP CACHE
+-- ============================================================
 local espCache = {}
 
 local function createESP(player)
@@ -172,7 +185,7 @@ local function updatePlayerESP(player)
     local role = getRole(player)
     local color = getRoleColor(role)
 
-    if CONFIG.ShowBox then
+if CONFIG.ShowBox then
         d.box.Size = Vector2.new(box.w, box.h)
         d.box.Position = Vector2.new(box.x, box.y)
         d.box.Color = color
@@ -252,7 +265,9 @@ local function updatePlayerESP(player)
     end
 end
 
--- Render loop
+-- ============================================================
+-- RENDER LOOP
+-- ============================================================
 local renderConn = RunService.RenderStepped:Connect(function()
     if not CONFIG.Enabled then
         for _, d in pairs(espCache) do hideESP(d) end
@@ -267,46 +282,21 @@ Players.PlayerRemoving:Connect(function(player)
     removeESP(player)
 end)
 
--- Expose ke global untuk Bagian 2
-_G.VDESP = {
-    CONFIG = CONFIG,
-    getRole = getRole,
-    getRoleColor = getRoleColor,
-    Players = Players,
-    LocalPlayer = LocalPlayer,
-    Workspace = Workspace,
-    UIS = UIS,
-    CoreGui = CoreGui,
-    hideESP = hideESP,
-    removeESP = removeESP,
-    espCache = espCache,
-    renderConn = renderConn,
-}
-
-print("[VD ESP] Bagian 1 loaded (core).")
+print("[VD ESP] Core loaded.")
 
 -- ============================================================
--- BAGIAN 2: VD ESP UI MENU (LANDSCAPE + MOBILE)
+-- UI MENU
 -- ============================================================
-
-local VD = _G.VDESP
-if not VD then
-    warn("[VD ESP] Bagian 1 belum dijalankan! Jalankan core dulu.")
-end
-
-local CONFIG = VD.CONFIG
-local Players = VD.Players
-local LocalPlayer = VD.LocalPlayer
-local UIS = VD.UIS
-local CoreGui = VD.CoreGui
+local ui
 
 local function makeUI()
+    local parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
     local gui = Instance.new("ScreenGui")
     gui.Name = "VDESPMenu"
     gui.ResetOnSpawn = false
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    local parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
     gui.Parent = parent
+    ui = gui
 
     local COL_BG      = Color3.fromRGB(18, 18, 24)
     local COL_PANEL   = Color3.fromRGB(26, 26, 36)
@@ -337,7 +327,6 @@ local function makeUI()
     stroke.Thickness = 1.5
     stroke.Parent = root
 
-    -- HEADER
     local header = Instance.new("Frame")
     header.Name = "Header"
     header.Size = UDim2.new(1, 0, 0, 40)
@@ -354,7 +343,7 @@ local function makeUI()
     hPatch.BorderSizePixel = 0
     hPatch.Parent = header
 
-    local title = Instance.new("TextLabel")
+local title = Instance.new("TextLabel")
     title.Size = UDim2.new(1, -80, 1, 0)
     title.Position = UDim2.new(0, 16, 0, 0)
     title.BackgroundTransparency = 1
@@ -376,15 +365,15 @@ local function makeUI()
     subtitle.TextXAlignment = Enum.TextXAlignment.Right
     subtitle.Parent = header
 
-    -- BODY
     local body = Instance.new("Frame")
+    body.Name = "Body"
     body.Size = UDim2.new(1, 0, 1, -40)
     body.Position = UDim2.new(0, 0, 0, 40)
     body.BackgroundTransparency = 1
     body.Parent = root
 
-    -- LEFT COL
     local leftCol = Instance.new("Frame")
+    leftCol.Name = "LeftCol"
     leftCol.Size = UDim2.new(0.5, -8, 1, -16)
     leftCol.Position = UDim2.new(0, 8, 0, 8)
     leftCol.BackgroundColor3 = COL_PANEL
@@ -422,8 +411,8 @@ local function makeUI()
     lcLayout.Padding = UDim.new(0, 4)
     lcLayout.Parent = lcList
 
-    -- RIGHT COL
     local rightCol = Instance.new("Frame")
+    rightCol.Name = "RightCol"
     rightCol.Size = UDim2.new(0.5, -8, 1, -16)
     rightCol.Position = UDim2.new(0.5, 0, 0, 8)
     rightCol.BackgroundColor3 = COL_PANEL
@@ -434,7 +423,7 @@ local function makeUI()
     rc.CornerRadius = UDim.new(0, 8)
     rc.Parent = rightCol
 
-    local rcTitle = Instance.new("TextLabel")
+local rcTitle = Instance.new("TextLabel")
     rcTitle.Size = UDim2.new(1, -16, 0, 24)
     rcTitle.Position = UDim2.new(0, 8, 0, 6)
     rcTitle.BackgroundTransparency = 1
@@ -449,8 +438,8 @@ local function makeUI()
     statusLbl.Size = UDim2.new(1, -16, 0, 20)
     statusLbl.Position = UDim2.new(0, 8, 0, 34)
     statusLbl.BackgroundTransparency = 1
-    statusLbl.Text = "Status: OFF"
-    statusLbl.TextColor3 = COL_OFF
+    statusLbl.Text = "Status: ON"
+    statusLbl.TextColor3 = COL_ON
     statusLbl.Font = Enum.Font.Gotham
     statusLbl.TextSize = 12
     statusLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -496,7 +485,6 @@ local function makeUI()
         gui.Enabled = false
     end)
 
-    -- Toggle switch helper
     local function makeToggle(parent, label, initial, callback)
         local row = Instance.new("Frame")
         row.Size = UDim2.new(1, 0, 0, 30)
@@ -514,16 +502,7 @@ local function makeUI()
         lbl.TextXAlignment = Enum.TextXAlignment.Left
         lbl.Parent = row
 
-        local sw = Instance.new("TextButton")
-        sw.Size = UDim2.new(0, 40, 0, 20)
-        sw.Position = UDim2.new(1, -44, 0.5, -10)
-        sw.BackgroundColor3 = initial and COL_ON or COL_OFF
-        sw.BorderSizePixel = 0
-        sw.Text = ""
-        sw.AutoButtonColor = false
-        sw.Parent = row
-
-        local swCorner = Instance.new("UICorner")
+local swCorner = Instance.new("UICorner")
         swCorner.CornerRadius = UDim.new(1, 0)
         swCorner.Parent = sw
 
@@ -584,99 +563,26 @@ local function makeUI()
     return gui
 end
 
--- Floating button (mobile friendly)
-local function makeFloatingButton()
-    local btn = Instance.new("TextButton")
-    btn.Name = "VDESP_FloatBtn"
-    btn.Size = UDim2.new(0, 56, 0, 56)
-    btn.Position = UDim2.new(0, 12, 0.5, -28)
-    btn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
-    btn.BackgroundTransparency = 0.15
-    btn.BorderSizePixel = 0
-    btn.Text = "ESP"
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 13
-    btn.Active = true
-    btn.Draggable = true
-    btn.Parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
-
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(1, 0)
-    c.Parent = btn
-
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(255, 255, 255)
-    stroke.Thickness = 2
-    stroke.Transparency = 0.5
-    stroke.Parent = btn
-
-    btn.MouseButton1Click:Connect(function()
-        if ui then
-            ui.Enabled = not ui.Enabled
-        end
-    end)
-    return btn
-end
-
-local ui = makeUI()
-local floatBtn = makeFloatingButton()
-
--- Keybind PC
-local TOGGLE_KEY = Enum.KeyCode.RightShift
-UIS.InputBegan:Connect(function(input, processed)
-    if processed then return end
-    if input.KeyCode == TOGGLE_KEY then
-        if ui then
-            ui.Enabled = not ui.Enabled
-        end
-    end
-end)
-
--- Cleanup
-local function cleanup()
-    if VD.renderConn then VD.renderConn:Disconnect() end
-    for player in pairs(VD.espCache) do VD.removeESP(player) end
-    if ui then ui:Destroy() end
-    if floatBtn then floatBtn:Destroy() end
-end
-_G.VDESP_Cleanup = cleanup
-
-print("[VD ESP] Bagian 2 loaded (UI). Tekan tombol ESP / RightShift.")
+makeUI()
 
 -- ============================================================
--- BAGIAN 3: FIX TOGGLE MENU (BUKA/TUTUP) + KEY SYSTEM
+-- FLOATING TOGGLE BUTTON (selalu terlihat, mobile friendly)
 -- ============================================================
-
--- Cek apakah ui & floatBtn dari Bagian 2 ada
-if not ui then
-    warn("[VD ESP] UI belum dibuat. Jalankan Bagian 1 & 2 dulu.")
-    return
-end
-
--- Hapus floating button lama (dari Bagian 2) agar tidak dobel
-if floatBtn and floatBtn.Parent then
-    floatBtn:Destroy()
-    floatBtn = nil
-end
-
--- ============================================================
--- 1. FLOATING TOGGLE BUTTON (selalu ada, buka/tutup menu)
--- ============================================================
+local parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
 local floatingToggle = Instance.new("TextButton")
 floatingToggle.Name = "VDESP_Toggle"
 floatingToggle.Size = UDim2.new(0, 56, 0, 56)
 floatingToggle.Position = UDim2.new(0, 12, 0.5, -28)
-floatingToggle.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+floatingToggle.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
 floatingToggle.BackgroundTransparency = 0.15
 floatingToggle.BorderSizePixel = 0
-floatingToggle.Text = "ESP"
+floatingToggle.Text = "ON"
 floatingToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
 floatingToggle.Font = Enum.Font.GothamBold
 floatingToggle.TextSize = 13
 floatingToggle.Active = true
 floatingToggle.Draggable = true
-floatingToggle.Parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
+floatingToggle.Parent = parent
 
 local ftCorner = Instance.new("UICorner")
 ftCorner.CornerRadius = UDim.new(1, 0)
@@ -688,7 +594,6 @@ ftStroke.Thickness = 2
 ftStroke.Transparency = 0.5
 ftStroke.Parent = floatingToggle
 
--- Fungsi: set state visual tombol
 local function setToggleVisual(active)
     if active then
         floatingToggle.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
@@ -699,113 +604,28 @@ local function setToggleVisual(active)
     end
 end
 
--- Klik tombol = buka/tutup menu
 floatingToggle.MouseButton1Click:Connect(function()
-    ui.Enabled = not ui.Enabled
-    setToggleVisual(ui.Enabled)
-end)
-
--- ============================================================
--- 2. KEY SYSTEM (keybind dinamis, simpan, ganti)
--- ============================================================
-local KEY_STORAGE = "VDESP_ToggleKey"
-local DEFAULT_KEY = Enum.KeyCode.RightShift
-local currentKey = DEFAULT_KEY
-
--- Ambil key tersimpan
-if type(getgenv) == "function" then
-    local saved = getgenv()[KEY_STORAGE]
-    if saved then currentKey = saved end
-end
-
-local function setToggleKey(newKey)
-    currentKey = newKey
-    if type(getgenv) == "function" then
-        getgenv()[KEY_STORAGE] = newKey
-    end
-    print("[VD ESP] Keybind diganti ke: " .. tostring(newKey))
-end
-
--- Listener keybind (PC)
-UIS.InputBegan:Connect(function(input, processed)
-    if processed then return end
-    if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == currentKey then
+    if ui then
         ui.Enabled = not ui.Enabled
         setToggleVisual(ui.Enabled)
     end
 end)
 
 -- ============================================================
--- 3. TOMBOL GANTI KEYBIND DI MENU
+-- KEYBIND PC (RightShift)
 -- ============================================================
-task.defer(function()
-    local root = ui:FindFirstChild("Root")
-    if not root then return end
-    local body = root:FindFirstChild("Body")
-    if not body then return end
-
-    -- Cari kolom kanan
-    local rightCol = nil
-    for _, child in ipairs(body:GetChildren()) do
-        if child:IsA("Frame") then
-            for _, desc in ipairs(child:GetDescendants()) do
-                if desc:IsA("TextLabel") and desc.Text == "INFO & KONTROL" then
-                    rightCol = child
-                    break
-                end
-            end
-            if rightCol then break end
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.RightShift then
+        if ui then
+            ui.Enabled = not ui.Enabled
+            setToggleVisual(ui.Enabled)
         end
     end
-    if not rightCol then return end
-
-    local keyBtn = Instance.new("TextButton")
-    keyBtn.Name = "KeybindBtn"
-    keyBtn.Size = UDim2.new(1, -16, 0, 26)
-    keyBtn.Position = UDim2.new(0, 8, 1, -78)
-    keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-    keyBtn.BorderSizePixel = 0
-    keyBtn.Text = "Key: " .. tostring(currentKey.Name)
-    keyBtn.TextColor3 = Color3.fromRGB(230, 230, 240)
-    keyBtn.Font = Enum.Font.Gotham
-    keyBtn.TextSize = 11
-    keyBtn.Parent = rightCol
-    local kbCorner = Instance.new("UICorner")
-    kbCorner.CornerRadius = UDim.new(0, 6)
-    kbCorner.Parent = keyBtn
-
-    local listening = false
-    keyBtn.MouseButton1Click:Connect(function()
-        if listening then return end
-        listening = true
-        keyBtn.Text = "Tekan tombol..."
-        keyBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
-
-        local conn
-        conn = UIS.InputBegan:Connect(function(input, processed)
-            if processed then return end
-            if input.UserInputType == Enum.UserInputType.Keyboard then
-                setToggleKey(input.KeyCode)
-                keyBtn.Text = "Key: " .. tostring(input.KeyCode.Name)
-                keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-                listening = false
-                conn:Disconnect()
-            end
-        end)
-
-        task.delay(5, function()
-            if listening then
-                listening = false
-                keyBtn.Text = "Key: " .. tostring(currentKey.Name)
-                keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-                if conn then conn:Disconnect() end
-            end
-        end)
-    end)
 end)
 
 -- ============================================================
--- 4. CLEANUP
+-- CLEANUP
 -- ============================================================
 local function cleanupAll()
     if renderConn then renderConn:Disconnect() end
@@ -815,5 +635,4 @@ local function cleanupAll()
 end
 _G.VDESP_Cleanup = cleanupAll
 
-print("[VD ESP] Toggle menu + key system siap! Tombol ESP / RightShift.")
-    
+print("[VD ESP] Final loaded! Tombol ESP / RightShift.")
