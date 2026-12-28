@@ -643,3 +643,172 @@ end
 _G.VDESP_Cleanup = cleanup
 
 print("[VD ESP] Bagian 2 loaded (UI). Tekan tombol ESP / RightShift.")
+
+-- ============================================================
+-- BAGIAN 3: MOBILE TOGGLE + KEY SYSTEM
+-- ============================================================
+
+-- Pastikan ui & floatBtn sudah ada dari Bagian 2
+if ui and floatBtn then
+
+    -- ========================================================
+    -- 1. MOBILE TOGGLE BUTTON (buka/tutup UI)
+    -- ========================================================
+    -- Floating button "ESP" sudah ada dari Bagian 2, tapi kita
+    -- pertegas fungsinya + tambah efek visual saat aktif/nonaktif
+
+    local floatActive = false
+
+    local function setFloatState(active)
+        floatActive = active
+        if active then
+            floatBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+            floatBtn.Text = "ON"
+        else
+            floatBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+            floatBtn.Text = "ESP"
+        end
+    end
+
+    -- Override klik floating button: buka/tutup UI + ubah warna
+    floatBtn.MouseButton1Click:Connect(function()
+        if ui then
+            ui.Enabled = not ui.Enabled
+            setFloatState(ui.Enabled)
+        end
+    end)
+
+    -- ========================================================
+    -- 2. KEY SYSTEM (keybind dinamis + simpan)
+    -- ========================================================
+
+    -- Storage keybind (default: RightShift)
+    local KEYBIND_KEY = "VDESP_ToggleKey"
+
+    -- Ambil key tersimpan, fallback ke RightShift
+    local savedKey = nil
+    if type(getgenv) == "function" then
+        local env = getgenv()
+        savedKey = env[KEYBIND_KEY]
+    end
+
+    local currentKey = savedKey or Enum.KeyCode.RightShift
+
+    -- Fungsi: ubah keybind
+    local function setToggleKey(newKey)
+        currentKey = newKey
+        if type(getgenv) == "function" then
+            getgenv()[KEYBIND_KEY] = newKey
+        end
+        print("[VD ESP] Keybind diubah ke: " .. tostring(newKey))
+    end
+
+    -- Fungsi: cek apakah keybind cocok
+    local function isToggleKey(input)
+        return input.KeyCode == currentKey
+    end
+
+    -- ========================================================
+    -- 3. KEYBIND LISTENER (PC)
+    -- ========================================================
+    UIS.InputBegan:Connect(function(input, processed)
+        if processed then return end
+        if isToggleKey(input) then
+            if ui then
+                ui.Enabled = not ui.Enabled
+                setFloatState(ui.Enabled)
+            end
+        end
+    end)
+
+    -- ========================================================
+    -- 4. UI KEY SETTINGS (panel kecil di dalam menu)
+    -- ========================================================
+    -- Tambahkan tombol "Ganti Keybind" di kolom kanan
+
+    local function addKeybindButton()
+        -- Cari rightCol dari UI (lewat parent tree)
+        local root = ui:FindFirstChild("Root")
+        if not root then return end
+        local body = root:FindFirstChild("Body")
+        if not body then return end
+        local rightCol = body:FindFirstChild("RightCol")
+        if not rightCol then
+            -- fallback: cari frame yang punya TextLabel "INFO & KONTROL"
+            for _, child in ipairs(body:GetChildren()) do
+                if child:IsA("Frame") then
+                    for _, desc in ipairs(child:GetDescendants()) do
+                        if desc:IsA("TextLabel") and desc.Text == "INFO & KONTROL" then
+                            rightCol = child
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        if not rightCol then
+            warn("[VD ESP] rightCol tidak ditemukan, skip keybind button.")
+            return
+        end
+
+        -- Tombol ganti keybind
+        local keyBtn = Instance.new("TextButton")
+        keyBtn.Name = "KeybindBtn"
+        keyBtn.Size = UDim2.new(1, -16, 0, 26)
+        keyBtn.Position = UDim2.new(0, 8, 1, -78)
+        keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+        keyBtn.BorderSizePixel = 0
+        keyBtn.Text = "Key: " .. tostring(currentKey.Name)
+        keyBtn.TextColor3 = Color3.fromRGB(230, 230, 240)
+        keyBtn.Font = Enum.Font.Gotham
+        keyBtn.TextSize = 11
+        keyBtn.Parent = rightCol
+
+        local kbCorner = Instance.new("UICorner")
+        kbCorner.CornerRadius = UDim.new(0, 6)
+        kbCorner.Parent = keyBtn
+
+        -- Mode listening
+        local listening = false
+
+        keyBtn.MouseButton1Click:Connect(function()
+            if listening then return end
+            listening = true
+            keyBtn.Text = "Tekan tombol..."
+            keyBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+
+            local conn
+            conn = UIS.InputBegan:Connect(function(input, processed)
+                if processed then return end
+                if input.UserInputType == Enum.UserInputType.Keyboard then
+                    setToggleKey(input.KeyCode)
+                    keyBtn.Text = "Key: " .. tostring(input.KeyCode.Name)
+                    keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+                    listening = false
+                    conn:Disconnect()
+                end
+            end)
+
+            -- Auto cancel setelah 5 detik
+            task.delay(5, function()
+                if listening then
+                    listening = false
+                    keyBtn.Text = "Key: " .. tostring(currentKey.Name)
+                    keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+                    if conn then conn:Disconnect() end
+                end
+            end)
+        end)
+    end
+
+    -- Delay sedikit agar UI selesai dibuat
+    task.defer(addKeybindButton)
+
+    -- ========================================================
+    -- 5. MOBILE: TOMBOL KEYBIND TIDAK PERLU (touch only)
+    -- ========================================================
+    -- Di mobile, buka/tutup via floating button "ESP"
+    -- Keybind hanya untuk PC
+
+    print("[VD ESP] Mobile toggle + key system loaded.")
+end
