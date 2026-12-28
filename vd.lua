@@ -645,170 +645,175 @@ _G.VDESP_Cleanup = cleanup
 print("[VD ESP] Bagian 2 loaded (UI). Tekan tombol ESP / RightShift.")
 
 -- ============================================================
--- BAGIAN 3: MOBILE TOGGLE + KEY SYSTEM
+-- BAGIAN 3: FIX TOGGLE MENU (BUKA/TUTUP) + KEY SYSTEM
 -- ============================================================
 
--- Pastikan ui & floatBtn sudah ada dari Bagian 2
-if ui and floatBtn then
-
-    -- ========================================================
-    -- 1. MOBILE TOGGLE BUTTON (buka/tutup UI)
-    -- ========================================================
-    -- Floating button "ESP" sudah ada dari Bagian 2, tapi kita
-    -- pertegas fungsinya + tambah efek visual saat aktif/nonaktif
-
-    local floatActive = false
-
-    local function setFloatState(active)
-        floatActive = active
-        if active then
-            floatBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
-            floatBtn.Text = "ON"
-        else
-            floatBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
-            floatBtn.Text = "ESP"
-        end
-    end
-
-    -- Override klik floating button: buka/tutup UI + ubah warna
-    floatBtn.MouseButton1Click:Connect(function()
-        if ui then
-            ui.Enabled = not ui.Enabled
-            setFloatState(ui.Enabled)
-        end
-    end)
-
-    -- ========================================================
-    -- 2. KEY SYSTEM (keybind dinamis + simpan)
-    -- ========================================================
-
-    -- Storage keybind (default: RightShift)
-    local KEYBIND_KEY = "VDESP_ToggleKey"
-
-    -- Ambil key tersimpan, fallback ke RightShift
-    local savedKey = nil
-    if type(getgenv) == "function" then
-        local env = getgenv()
-        savedKey = env[KEYBIND_KEY]
-    end
-
-    local currentKey = savedKey or Enum.KeyCode.RightShift
-
-    -- Fungsi: ubah keybind
-    local function setToggleKey(newKey)
-        currentKey = newKey
-        if type(getgenv) == "function" then
-            getgenv()[KEYBIND_KEY] = newKey
-        end
-        print("[VD ESP] Keybind diubah ke: " .. tostring(newKey))
-    end
-
-    -- Fungsi: cek apakah keybind cocok
-    local function isToggleKey(input)
-        return input.KeyCode == currentKey
-    end
-
-    -- ========================================================
-    -- 3. KEYBIND LISTENER (PC)
-    -- ========================================================
-    UIS.InputBegan:Connect(function(input, processed)
-        if processed then return end
-        if isToggleKey(input) then
-            if ui then
-                ui.Enabled = not ui.Enabled
-                setFloatState(ui.Enabled)
-            end
-        end
-    end)
-
-    -- ========================================================
-    -- 4. UI KEY SETTINGS (panel kecil di dalam menu)
-    -- ========================================================
-    -- Tambahkan tombol "Ganti Keybind" di kolom kanan
-
-    local function addKeybindButton()
-        -- Cari rightCol dari UI (lewat parent tree)
-        local root = ui:FindFirstChild("Root")
-        if not root then return end
-        local body = root:FindFirstChild("Body")
-        if not body then return end
-        local rightCol = body:FindFirstChild("RightCol")
-        if not rightCol then
-            -- fallback: cari frame yang punya TextLabel "INFO & KONTROL"
-            for _, child in ipairs(body:GetChildren()) do
-                if child:IsA("Frame") then
-                    for _, desc in ipairs(child:GetDescendants()) do
-                        if desc:IsA("TextLabel") and desc.Text == "INFO & KONTROL" then
-                            rightCol = child
-                            break
-                        end
-                    end
-                end
-            end
-        end
-        if not rightCol then
-            warn("[VD ESP] rightCol tidak ditemukan, skip keybind button.")
-            return
-        end
-
-        -- Tombol ganti keybind
-        local keyBtn = Instance.new("TextButton")
-        keyBtn.Name = "KeybindBtn"
-        keyBtn.Size = UDim2.new(1, -16, 0, 26)
-        keyBtn.Position = UDim2.new(0, 8, 1, -78)
-        keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-        keyBtn.BorderSizePixel = 0
-        keyBtn.Text = "Key: " .. tostring(currentKey.Name)
-        keyBtn.TextColor3 = Color3.fromRGB(230, 230, 240)
-        keyBtn.Font = Enum.Font.Gotham
-        keyBtn.TextSize = 11
-        keyBtn.Parent = rightCol
-
-        local kbCorner = Instance.new("UICorner")
-        kbCorner.CornerRadius = UDim.new(0, 6)
-        kbCorner.Parent = keyBtn
-
-        -- Mode listening
-        local listening = false
-
-        keyBtn.MouseButton1Click:Connect(function()
-            if listening then return end
-            listening = true
-            keyBtn.Text = "Tekan tombol..."
-            keyBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
-
-            local conn
-            conn = UIS.InputBegan:Connect(function(input, processed)
-                if processed then return end
-                if input.UserInputType == Enum.UserInputType.Keyboard then
-                    setToggleKey(input.KeyCode)
-                    keyBtn.Text = "Key: " .. tostring(input.KeyCode.Name)
-                    keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-                    listening = false
-                    conn:Disconnect()
-                end
-            end)
-
-            -- Auto cancel setelah 5 detik
-            task.delay(5, function()
-                if listening then
-                    listening = false
-                    keyBtn.Text = "Key: " .. tostring(currentKey.Name)
-                    keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
-                    if conn then conn:Disconnect() end
-                end
-            end)
-        end)
-    end
-
-    -- Delay sedikit agar UI selesai dibuat
-    task.defer(addKeybindButton)
-
-    -- ========================================================
-    -- 5. MOBILE: TOMBOL KEYBIND TIDAK PERLU (touch only)
-    -- ========================================================
-    -- Di mobile, buka/tutup via floating button "ESP"
-    -- Keybind hanya untuk PC
-
-    print("[VD ESP] Mobile toggle + key system loaded.")
+-- Cek apakah ui & floatBtn dari Bagian 2 ada
+if not ui then
+    warn("[VD ESP] UI belum dibuat. Jalankan Bagian 1 & 2 dulu.")
+    return
 end
+
+-- Hapus floating button lama (dari Bagian 2) agar tidak dobel
+if floatBtn and floatBtn.Parent then
+    floatBtn:Destroy()
+    floatBtn = nil
+end
+
+-- ============================================================
+-- 1. FLOATING TOGGLE BUTTON (selalu ada, buka/tutup menu)
+-- ============================================================
+local floatingToggle = Instance.new("TextButton")
+floatingToggle.Name = "VDESP_Toggle"
+floatingToggle.Size = UDim2.new(0, 56, 0, 56)
+floatingToggle.Position = UDim2.new(0, 12, 0.5, -28)
+floatingToggle.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+floatingToggle.BackgroundTransparency = 0.15
+floatingToggle.BorderSizePixel = 0
+floatingToggle.Text = "ESP"
+floatingToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+floatingToggle.Font = Enum.Font.GothamBold
+floatingToggle.TextSize = 13
+floatingToggle.Active = true
+floatingToggle.Draggable = true
+floatingToggle.Parent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
+
+local ftCorner = Instance.new("UICorner")
+ftCorner.CornerRadius = UDim.new(1, 0)
+ftCorner.Parent = floatingToggle
+
+local ftStroke = Instance.new("UIStroke")
+ftStroke.Color = Color3.fromRGB(255, 255, 255)
+ftStroke.Thickness = 2
+ftStroke.Transparency = 0.5
+ftStroke.Parent = floatingToggle
+
+-- Fungsi: set state visual tombol
+local function setToggleVisual(active)
+    if active then
+        floatingToggle.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+        floatingToggle.Text = "ON"
+    else
+        floatingToggle.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+        floatingToggle.Text = "ESP"
+    end
+end
+
+-- Klik tombol = buka/tutup menu
+floatingToggle.MouseButton1Click:Connect(function()
+    ui.Enabled = not ui.Enabled
+    setToggleVisual(ui.Enabled)
+end)
+
+-- ============================================================
+-- 2. KEY SYSTEM (keybind dinamis, simpan, ganti)
+-- ============================================================
+local KEY_STORAGE = "VDESP_ToggleKey"
+local DEFAULT_KEY = Enum.KeyCode.RightShift
+local currentKey = DEFAULT_KEY
+
+-- Ambil key tersimpan
+if type(getgenv) == "function" then
+    local saved = getgenv()[KEY_STORAGE]
+    if saved then currentKey = saved end
+end
+
+local function setToggleKey(newKey)
+    currentKey = newKey
+    if type(getgenv) == "function" then
+        getgenv()[KEY_STORAGE] = newKey
+    end
+    print("[VD ESP] Keybind diganti ke: " .. tostring(newKey))
+end
+
+-- Listener keybind (PC)
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == currentKey then
+        ui.Enabled = not ui.Enabled
+        setToggleVisual(ui.Enabled)
+    end
+end)
+
+-- ============================================================
+-- 3. TOMBOL GANTI KEYBIND DI MENU
+-- ============================================================
+task.defer(function()
+    local root = ui:FindFirstChild("Root")
+    if not root then return end
+    local body = root:FindFirstChild("Body")
+    if not body then return end
+
+    -- Cari kolom kanan
+    local rightCol = nil
+    for _, child in ipairs(body:GetChildren()) do
+        if child:IsA("Frame") then
+            for _, desc in ipairs(child:GetDescendants()) do
+                if desc:IsA("TextLabel") and desc.Text == "INFO & KONTROL" then
+                    rightCol = child
+                    break
+                end
+            end
+            if rightCol then break end
+        end
+    end
+    if not rightCol then return end
+
+    local keyBtn = Instance.new("TextButton")
+    keyBtn.Name = "KeybindBtn"
+    keyBtn.Size = UDim2.new(1, -16, 0, 26)
+    keyBtn.Position = UDim2.new(0, 8, 1, -78)
+    keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+    keyBtn.BorderSizePixel = 0
+    keyBtn.Text = "Key: " .. tostring(currentKey.Name)
+    keyBtn.TextColor3 = Color3.fromRGB(230, 230, 240)
+    keyBtn.Font = Enum.Font.Gotham
+    keyBtn.TextSize = 11
+    keyBtn.Parent = rightCol
+    local kbCorner = Instance.new("UICorner")
+    kbCorner.CornerRadius = UDim.new(0, 6)
+    kbCorner.Parent = keyBtn
+
+    local listening = false
+    keyBtn.MouseButton1Click:Connect(function()
+        if listening then return end
+        listening = true
+        keyBtn.Text = "Tekan tombol..."
+        keyBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+
+        local conn
+        conn = UIS.InputBegan:Connect(function(input, processed)
+            if processed then return end
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                setToggleKey(input.KeyCode)
+                keyBtn.Text = "Key: " .. tostring(input.KeyCode.Name)
+                keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+                listening = false
+                conn:Disconnect()
+            end
+        end)
+
+        task.delay(5, function()
+            if listening then
+                listening = false
+                keyBtn.Text = "Key: " .. tostring(currentKey.Name)
+                keyBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 60)
+                if conn then conn:Disconnect() end
+            end
+        end)
+    end)
+end)
+
+-- ============================================================
+-- 4. CLEANUP
+-- ============================================================
+local function cleanupAll()
+    if renderConn then renderConn:Disconnect() end
+    for player in pairs(espCache) do removeESP(player) end
+    if ui then ui:Destroy() end
+    if floatingToggle then floatingToggle:Destroy() end
+end
+_G.VDESP_Cleanup = cleanupAll
+
+print("[VD ESP] Toggle menu + key system siap! Tombol ESP / RightShift.")
+    
